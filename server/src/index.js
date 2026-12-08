@@ -11,6 +11,9 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/events', require('./routes/events'));
+app.use('/api/uploads', require('./routes/uploads'));
+app.use('/api/dashboard', require('./routes/dashboard'));
 
 // Central error handler: async errors from routes end up here (Express 5).
 app.use((err, _req, res, _next) => {
