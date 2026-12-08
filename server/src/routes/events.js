@@ -1,112 +1,159 @@
-const router = require('express').Router();
+const express = require('express');
 const Event = require('../models/Event');
 const TicketCategory = require('../models/TicketCategory');
 const Registration = require('../models/Registration');
-const { requireOrg } = require('../middleware/auth');
-const loadOwnedEvent = require('../middleware/ownEvent');
-const { uniqueSlug } = require('../utils/slug');
+const { protect } = require('../middleware/auth');
+const { getUniqueSlug } = require('../utils/slug');
 const { defaultSections, defaultFormFields } = require('../utils/defaults');
-const { validateDetails, validateLanding, validateFormFields } = require('../utils/eventValidation');
-const registrationState = require('../utils/registrationState');
-const { ValidationError } = require('../utils/validate');
+const { isEmail, isPhone, isEmpty } = require('../utils/validate');
 
-router.use(requireOrg); // every route below needs a logged-in organization
+const router = express.Router();
 
-// GET /api/events  -> this organization's events
+// Every route in this file needs a logged-in organization.
+router.use(protect);
+
+// Find an event ONLY if it belongs to the logged-in organization.
+// This is how one organization is blocked from another one's events.
+async function findMyEvent(req) {
+  return Event.findOne({ _id: req.params.id, organization: req.org._id });
+}
+
+// Check the "event details" form. Returns an object of errors.
+function checkEventDetails(body) {
+  const errors = {};
+  if (isEmpty(body.name)) errors.name = 'Event name is required';
+  if (isEmpty(body.date)) errors.date = 'Date is required';
+  if (isEmpty(body.startTime)) errors.startTime = 'Start time is required';
+  if (isEmpty(body.endTime)) errors.endTime = 'End time is required';
+  if (body.startTime && body.endTime && body.endTime <= body.startTime) {
+    errors.endTime = 'End time must be after start time';
+  }
+  if (body.mode === 'offline' && isEmpty(body.venue)) errors.venue = 'Venue is required';
+  if (!isEmpty(body.contactEmail) && !isEmail(body.contactEmail)) errors.contactEmail = 'Invalid email';
+  if (!isEmpty(body.contactPhone) && !isPhone(body.contactPhone)) errors.contactPhone = 'Invalid phone';
+  return errors;
+}
+
+// Only these fields can be changed from the event details form.
+function pickEventDetails(body) {
+  return {
+    name: body.name,
+    description: body.description,
+    category: body.category,
+    date: body.date,
+    startTime: body.startTime,
+    endTime: body.endTime,
+    mode: body.mode,
+    venue: body.venue,
+    organizerName: body.organizerName,
+    contactEmail: body.contactEmail,
+    contactPhone: body.contactPhone,
+    banner: body.banner,
+    logo: body.logo,
+    images: body.images,
+    videoUrl: body.videoUrl,
+  };
+}
+
+// GET /api/events  -> list my events
 router.get('/', async (req, res) => {
-  const events = await Event.find({ organization: req.org._id })
-    .select('name slug date startTime status registrationsClosed registrationCount banner category mode venue takenDown')
-    .sort({ date: -1 });
+  const events = await Event.find({ organization: req.org._id }).sort({ date: -1 });
   res.json({ events });
 });
 
-// POST /api/events  -> create (step 1 of the wizard)
+// POST /api/events  -> create an event
 router.post('/', async (req, res) => {
-  const details = validateDetails(req.body);
+  const errors = checkEventDetails(req.body);
+  if (Object.keys(errors).length > 0) {
+    return res.status(400).json({ message: 'Please fix the errors', errors });
+  }
+
+  const details = pickEventDetails(req.body);
   const event = new Event({
     ...details,
     organization: req.org._id,
-    slug: await uniqueSlug(details.name),
+    slug: await getUniqueSlug(details.name),
     organizerName: details.organizerName || req.org.name,
     contactEmail: details.contactEmail || req.org.email,
     contactPhone: details.contactPhone || req.org.phone,
-    formFields: defaultFormFields(),
   });
-  event.landing = {
-    heading: event.name,
-    subheading: '',
-    highlights: [],
-    sections: defaultSections(event),
-  };
+
+  // Starting content for the landing page and the form
+  event.landing = { heading: event.name, sections: defaultSections(event) };
+  event.formFields = defaultFormFields();
+
   await event.save();
   res.status(201).json({ event });
 });
 
-router.use('/:id', loadOwnedEvent); // all /:id routes: only own events
-
-// GET /api/events/:id  -> full event + tickets
+// GET /api/events/:id  -> one event with its ticket categories
 router.get('/:id', async (req, res) => {
-  const tickets = await TicketCategory.find({ event: req.event._id }).sort({ createdAt: 1 });
-  res.json({ event: req.event, tickets, state: registrationState(req.event, tickets) });
+  const event = await findMyEvent(req);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+
+  const tickets = await TicketCategory.find({ event: event._id });
+  res.json({ event, tickets });
 });
 
-// PUT /api/events/:id  -> edit basic details
+// PUT /api/events/:id  -> edit event details
 router.put('/:id', async (req, res) => {
-  const details = validateDetails(req.body, true);
-  if (details.maxRegistrations && details.maxRegistrations < req.event.registrationCount) {
-    throw new ValidationError({ maxRegistrations: `Already ${req.event.registrationCount} registrations` });
+  const event = await findMyEvent(req);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+
+  const errors = checkEventDetails(req.body);
+  if (Object.keys(errors).length > 0) {
+    return res.status(400).json({ message: 'Please fix the errors', errors });
   }
-  Object.assign(req.event, details);
-  await req.event.save();
-  res.json({ event: req.event });
+
+  Object.assign(event, pickEventDetails(req.body));
+  await event.save();
+  res.json({ event });
 });
 
-// PUT /api/events/:id/landing  -> save landing page builder
-router.put('/:id/landing', async (req, res) => {
-  req.event.landing = validateLanding(req.body);
-  await req.event.save();
-  res.json({ event: req.event });
-});
-
-// PUT /api/events/:id/form  -> save registration form builder
-router.put('/:id/form', async (req, res) => {
-  req.event.formFields = validateFormFields(req.body.formFields);
-  await req.event.save();
-  res.json({ event: req.event });
-});
-
-// PATCH /api/events/:id/status  { action }
+// PATCH /api/events/:id/status  -> publish, unpublish, close, open, cancel
 router.patch('/:id/status', async (req, res) => {
-  const ev = req.event;
-  const { action } = req.body;
-  if (ev.status === 'cancelled' && action !== 'delete') {
+  const event = await findMyEvent(req);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+
+  const action = req.body.action;
+
+  if (event.status === 'cancelled') {
     return res.status(400).json({ message: 'This event is cancelled' });
   }
-  switch (action) {
-    case 'publish': {
-      const count = await TicketCategory.countDocuments({ event: ev._id });
-      if (!count) return res.status(400).json({ message: 'Add at least one ticket category before publishing' });
-      ev.status = 'published';
-      break;
+
+  if (action === 'publish') {
+    const ticketCount = await TicketCategory.countDocuments({ event: event._id });
+    if (ticketCount === 0) {
+      return res.status(400).json({ message: 'Add at least one ticket category before publishing' });
     }
-    case 'unpublish': ev.status = 'draft'; break;
-    case 'close': ev.registrationsClosed = true; break;
-    case 'open': ev.registrationsClosed = false; break;
-    case 'cancel': ev.status = 'cancelled'; ev.registrationsClosed = true; break;
-    default: return res.status(400).json({ message: 'Unknown action' });
+    event.status = 'published';
+  } else if (action === 'unpublish') {
+    event.status = 'draft';
+  } else if (action === 'close') {
+    event.registrationsClosed = true;
+  } else if (action === 'open') {
+    event.registrationsClosed = false;
+  } else if (action === 'cancel') {
+    event.status = 'cancelled';
+    event.registrationsClosed = true;
+  } else {
+    return res.status(400).json({ message: 'Unknown action' });
   }
-  await ev.save();
-  res.json({ event: ev });
+
+  await event.save();
+  res.json({ event });
 });
 
-// DELETE /api/events/:id  -> event + its tickets + registrations
+// DELETE /api/events/:id  -> delete the event, its tickets and registrations
 router.delete('/:id', async (req, res) => {
-  await Promise.all([
-    Registration.deleteMany({ event: req.event._id }),
-    TicketCategory.deleteMany({ event: req.event._id }),
-  ]);
-  await req.event.deleteOne();
-  res.json({ ok: true });
+  const event = await findMyEvent(req);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+
+  await Registration.deleteMany({ event: event._id });
+  await TicketCategory.deleteMany({ event: event._id });
+  await event.deleteOne();
+
+  res.json({ message: 'Event deleted' });
 });
 
 module.exports = router;

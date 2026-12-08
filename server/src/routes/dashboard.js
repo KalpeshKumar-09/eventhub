@@ -1,37 +1,35 @@
-const router = require('express').Router();
+const express = require('express');
 const Event = require('../models/Event');
 const Registration = require('../models/Registration');
-const { requireOrg } = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 
-// GET /api/dashboard -> numbers and lists for the org home page
-router.get('/', requireOrg, async (req, res) => {
+const router = express.Router();
+
+// GET /api/dashboard  -> numbers and lists for the organization home page
+router.get('/', protect, async (req, res) => {
   const orgId = req.org._id;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const [events, totalRegistrations, recentRegistrations] = await Promise.all([
-    Event.find({ organization: orgId })
-      .select('name slug date startTime status registrationCount banner registrationsClosed')
-      .sort({ date: 1 }),
-    Registration.countDocuments({ organization: orgId }),
-    Registration.find({ organization: orgId })
-      .sort({ createdAt: -1 })
-      .limit(8)
-      .select('registrationId name email ticketName createdAt event')
-      .populate('event', 'name'),
-  ]);
+  const events = await Event.find({ organization: orgId }).sort({ date: 1 });
+  const totalRegistrations = await Registration.countDocuments({ organization: orgId });
+  const recentRegistrations = await Registration.find({ organization: orgId })
+    .sort({ createdAt: -1 })
+    .limit(8)
+    .populate('event', 'name');
 
-  const upcoming = events.filter((e) => e.date >= today && e.status !== 'cancelled');
-  const past = events.filter((e) => e.date < today).reverse();
+  const upcomingEvents = events.filter((e) => e.date >= today && e.status !== 'cancelled');
+  const pastEvents = events.filter((e) => e.date < today);
+  const activeEvents = upcomingEvents.filter((e) => e.status === 'published');
 
   res.json({
     stats: {
       totalEvents: events.length,
-      activeEvents: upcoming.filter((e) => e.status === 'published').length,
+      activeEvents: activeEvents.length,
       totalRegistrations,
     },
-    upcoming,
-    past: past.slice(0, 10),
+    upcomingEvents,
+    pastEvents,
     recentRegistrations,
   });
 });

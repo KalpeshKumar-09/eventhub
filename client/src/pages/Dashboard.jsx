@@ -54,8 +54,8 @@ export default function Dashboard() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <h2 className="mb-3 font-semibold">Upcoming events</h2>
-          {data.upcoming.length ? (
-            data.upcoming.map((e) => <EventRow key={e._id} event={e} />)
+          {data.upcomingEvents.length ? (
+            data.upcomingEvents.map((e) => <EventRow key={e._id} event={e} />)
           ) : (
             <EmptyState title="No upcoming events" text="Create your first event to get started." action={<Button to="/events/new">Create event</Button>} />
           )}
@@ -83,8 +83,8 @@ export default function Dashboard() {
 
       <Card>
         <h2 className="mb-3 font-semibold">Past events</h2>
-        {data.past.length ? (
-          <div className="grid gap-1 md:grid-cols-2">{data.past.map((e) => <EventRow key={e._id} event={e} />)}</div>
+        {data.pastEvents.length ? (
+          <div className="grid gap-1 md:grid-cols-2">{data.pastEvents.map((e) => <EventRow key={e._id} event={e} />)}</div>
         ) : (
           <p className="text-sm text-slate-500">No past events yet.</p>
         )}

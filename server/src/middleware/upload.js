@@ -1,28 +1,29 @@
 const multer = require('multer');
 const path = require('path');
-const crypto = require('crypto');
 
-// Saves images to server/uploads with a random file name.
+// Save uploaded images in the server/uploads folder.
 const storage = multer.diskStorage({
   destination: path.join(__dirname, '../../uploads'),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, crypto.randomBytes(12).toString('hex') + ext);
+  filename: (req, file, cb) => {
+    const uniqueName = Date.now() + '-' + Math.round(Math.random() * 1e9) + path.extname(file.originalname);
+    cb(null, uniqueName);
   },
 });
 
+// Allow only images up to 5 MB.
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
-  fileFilter: (_req, file, cb) => {
-    const ok = /^image\/(png|jpe?g|webp|gif|svg\+xml)$/.test(file.mimetype);
-    cb(ok ? null : new Error('Only image files are allowed'), ok);
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed'));
   },
 });
 
-// Turns a saved file into a public URL.
-function fileUrl(file) {
-  return file ? `${process.env.SERVER_URL}/uploads/${file.filename}` : '';
+// Build the public URL of an uploaded file.
+function getFileUrl(file) {
+  if (!file) return '';
+  return `${process.env.SERVER_URL}/uploads/${file.filename}`;
 }
 
-module.exports = { upload, fileUrl };
+module.exports = { upload, getFileUrl };

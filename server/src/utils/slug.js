@@ -1,24 +1,25 @@
 const Event = require('../models/Event');
 
-function slugify(text) {
-  return String(text)
+// "TechFest 2027!" -> "techfest-2027"
+function makeSlug(text) {
+  return text
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/[\s-]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 60) || 'event';
+    .replace(/[^a-z0-9 ]/g, '') // remove special characters
+    .replace(/\s+/g, '-');      // spaces -> dashes
 }
 
-// "TechFest 2027" -> "techfest-2027", or "techfest-2027-2" if taken.
-async function uniqueSlug(text, ignoreId) {
-  const base = slugify(text);
+// If "techfest-2027" is already used, try "techfest-2027-2", "-3", ...
+async function getUniqueSlug(name) {
+  const base = makeSlug(name) || 'event';
   let slug = base;
-  let n = 2;
-  while (await Event.exists({ slug, _id: { $ne: ignoreId } })) {
-    slug = `${base}-${n++}`;
+  let count = 2;
+
+  while (await Event.findOne({ slug })) {
+    slug = base + '-' + count;
+    count++;
   }
   return slug;
 }
 
-module.exports = { slugify, uniqueSlug };
+module.exports = { getUniqueSlug };

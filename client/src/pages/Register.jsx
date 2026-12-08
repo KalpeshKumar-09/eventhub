@@ -4,7 +4,6 @@ import api, { errorMessage, fieldErrors } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { EMAIL_RE, PHONE_RE } from '../lib/format'
 import AuthShell from '../components/AuthShell'
-import ImagePicker from '../components/ImagePicker'
 import { Alert, Button, Field, Input, Textarea } from '../components/ui'
 
 // Same rules the server checks, so users see errors before submitting.
@@ -59,16 +58,9 @@ export default function Register() {
     <AuthShell title="Create your organization" subtitle="Start publishing events in minutes">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Alert>{error}</Alert>
-        <div className="flex items-center gap-4">
-          <div className="w-20 shrink-0">
-            <ImagePicker deferred value={logo} onChange={setLogo} label="Logo" aspect="aspect-square" />
-          </div>
-          <div className="flex-1">
-            <Field label="Organization name" required error={errors.name}>
-              <Input value={form.name} onChange={set('name')} />
-            </Field>
-          </div>
-        </div>
+        <Field label="Organization name" required error={errors.name}>
+          <Input value={form.name} onChange={set('name')} />
+        </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Email" required error={errors.email}>
             <Input type="email" value={form.email} onChange={set('email')} />
@@ -83,6 +75,9 @@ export default function Register() {
             <Input type="password" value={form.confirm} onChange={set('confirm')} />
           </Field>
         </div>
+        <Field label="Logo">
+          <input type="file" accept="image/*" onChange={(e) => setLogo(e.target.files[0])} className="text-sm" />
+        </Field>
         <Field label="About your organization">
           <Textarea rows={3} value={form.description} onChange={set('description')} />
         </Field>

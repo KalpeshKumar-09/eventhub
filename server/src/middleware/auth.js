@@ -1,40 +1,38 @@
 const jwt = require('jsonwebtoken');
 const Organization = require('../models/Organization');
 
-// Reads "Authorization: Bearer <token>" and loads the organization.
-// Every organizer route uses this, so req.org is always the logged-in org.
-async function requireOrg(req, res, next) {
+// Create a login token that is valid for 7 days.
+function createToken(orgId) {
+  return jwt.sign({ id: orgId }, process.env.JWT_SECRET, { expiresIn: '7d' });
+}
+
+// Protects organizer routes.
+// The frontend sends:  Authorization: Bearer <token>
+// If the token is valid, the logged-in organization is saved in req.org
+async function protect(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.replace('Bearer ', '');
+
+  if (!token) {
+    return res.status(401).json({ message: 'Please log in' });
+  }
+
   try {
-    const token = (req.headers.authorization || '').replace('Bearer ', '');
-    if (!token) return res.status(401).json({ message: 'Please log in' });
+    const data = jwt.verify(token, process.env.JWT_SECRET);
+    const org = await Organization.findById(data.id);
 
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
-    if (payload.role !== 'org') return res.status(403).json({ message: 'Forbidden' });
-
-    const org = await Organization.findById(payload.id);
-    if (!org) return res.status(401).json({ message: 'Account not found' });
-    if (!org.isActive) return res.status(403).json({ message: 'Your account has been deactivated' });
+    if (!org) {
+      return res.status(401).json({ message: 'Account not found' });
+    }
+    if (!org.isActive) {
+      return res.status(403).json({ message: 'Your account has been deactivated' });
+    }
 
     req.org = org;
     next();
-  } catch {
-    res.status(401).json({ message: 'Session expired, please log in again' });
+  } catch (err) {
+    return res.status(401).json({ message: 'Session expired, please log in again' });
   }
 }
 
-function requireAdmin(req, res, next) {
-  try {
-    const token = (req.headers.authorization || '').replace('Bearer ', '');
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
-    if (payload.role !== 'admin') return res.status(403).json({ message: 'Forbidden' });
-    next();
-  } catch {
-    res.status(401).json({ message: 'Please log in as admin' });
-  }
-}
-
-function signToken(id, role) {
-  return jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: '7d' });
-}
-
-module.exports = { requireOrg, requireAdmin, signToken };
+module.exports = { createToken, protect };

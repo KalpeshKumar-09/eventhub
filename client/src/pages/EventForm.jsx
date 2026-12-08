@@ -6,226 +6,225 @@ import ImagePicker from '../components/ImagePicker'
 import { Alert, Button, Card, Field, Input, PageLoader, Select, Textarea } from '../components/ui'
 
 const CATEGORIES = ['Conference', 'Workshop', 'Hackathon', 'Meetup', 'Seminar', 'Cultural', 'Sports', 'Webinar', 'Other']
+const STEP_NAMES = ['Basics', 'Date & place', 'Organizer', 'Media']
 
-const STEPS = [
-  { title: 'Basics', fields: ['name', 'category', 'description'] },
-  { title: 'Date & place', fields: ['date', 'startTime', 'endTime', 'mode', 'venue'] },
-  { title: 'Organizer', fields: ['organizerName', 'contactEmail', 'contactPhone'] },
-  { title: 'Media', fields: ['banner', 'logo', 'images', 'videoUrl'] },
-]
-
-const empty = {
-  name: '', category: 'Conference', description: '', date: '', startTime: '10:00', endTime: '17:00',
-  mode: 'offline', venue: '', organizerName: '', contactEmail: '', contactPhone: '',
+const emptyForm = {
+  name: '', category: 'Conference', description: '',
+  date: '', startTime: '10:00', endTime: '17:00', mode: 'offline', venue: '',
+  organizerName: '', contactEmail: '', contactPhone: '',
   banner: '', logo: '', images: [], videoUrl: '',
 }
 
-// Client-side checks per step (the server checks again).
-function validateStep(step, f) {
-  const e = {}
-  if (step === 0 && !f.name.trim()) e.name = 'Event name is required'
+// Check one step of the wizard. Returns an object of errors.
+function validateStep(step, form) {
+  const errors = {}
+  if (step === 0) {
+    if (!form.name.trim()) errors.name = 'Event name is required'
+  }
   if (step === 1) {
-    if (!f.date) e.date = 'Pick a date'
-    if (!f.startTime) e.startTime = 'Required'
-    if (!f.endTime) e.endTime = 'Required'
-    if (f.startTime && f.endTime && f.endTime <= f.startTime) e.endTime = 'End time must be after start time'
-    if (f.mode === 'offline' && !f.venue.trim()) e.venue = 'Venue is required for offline events'
+    if (!form.date) errors.date = 'Pick a date'
+    if (!form.startTime) errors.startTime = 'Required'
+    if (!form.endTime) errors.endTime = 'Required'
+    if (form.endTime <= form.startTime) errors.endTime = 'End time must be after start time'
+    if (form.mode === 'offline' && !form.venue.trim()) errors.venue = 'Venue is required'
   }
   if (step === 2) {
-    if (f.contactEmail && !EMAIL_RE.test(f.contactEmail)) e.contactEmail = 'Invalid email'
-    if (f.contactPhone && !PHONE_RE.test(f.contactPhone)) e.contactPhone = 'Invalid phone'
+    if (form.contactEmail && !EMAIL_RE.test(form.contactEmail)) errors.contactEmail = 'Invalid email'
+    if (form.contactPhone && !PHONE_RE.test(form.contactPhone)) errors.contactPhone = 'Invalid phone'
   }
-  return e
+  return errors
 }
 
+// Used for both "create event" (/events/new) and "edit event" (/events/:id/edit).
 export default function EventForm() {
-  const { id } = useParams() // present when editing
+  const { id } = useParams()
+  const isEdit = Boolean(id)
   const navigate = useNavigate()
-  const [form, setForm] = useState(empty)
+
+  const [form, setForm] = useState(emptyForm)
   const [step, setStep] = useState(0)
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(!!id)
+  const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
 
+  // When editing, load the event into the form.
   useEffect(() => {
-    if (!id) return
+    if (!isEdit) return
     api.get(`/events/${id}`)
-      .then(({ data }) => {
-        const ev = data.event
-        const next = { ...empty }
-        for (const k of Object.keys(empty)) if (ev[k] !== undefined && ev[k] !== null) next[k] = ev[k]
-        next.date = toDateInput(ev.date)
-        setForm(next)
+      .then((res) => {
+        const event = res.data.event
+        setForm({ ...emptyForm, ...event, date: toDateInput(event.date) })
       })
-      .catch((e) => setError(errorMessage(e)))
+      .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, isEdit])
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
-  const setValue = (k) => (v) => setForm({ ...form, [k]: v })
+  // Update one field: updateField('name', 'TechFest')
+  function updateField(name, value) {
+    setForm({ ...form, [name]: value })
+  }
 
-  function goTo(target) {
-    // Moving forward requires the current step to be valid.
-    if (target > step) {
-      const errs = validateStep(step, form)
-      setErrors(errs)
-      if (Object.keys(errs).length) return
-    }
-    setStep(target)
+  function nextStep() {
+    const stepErrors = validateStep(step, form)
+    setErrors(stepErrors)
+    if (Object.keys(stepErrors).length === 0) setStep(step + 1)
   }
 
   async function save() {
-    for (let s = 0; s < STEPS.length; s++) {
-      const errs = validateStep(s, form)
-      if (Object.keys(errs).length) {
-        setErrors(errs)
-        return setStep(s)
+    // Check every step before saving.
+    for (let s = 0; s < STEP_NAMES.length; s++) {
+      const stepErrors = validateStep(s, form)
+      if (Object.keys(stepErrors).length > 0) {
+        setErrors(stepErrors)
+        setStep(s)
+        return
       }
     }
+
     setSaving(true)
     setError('')
     try {
-      const { data } = id ? await api.put(`/events/${id}`, form) : await api.post('/events', form)
-      navigate(`/events/${data.event._id}${id ? '' : '?created=1'}`)
+      const res = isEdit ? await api.put(`/events/${id}`, form) : await api.post('/events', form)
+      // After creating, show a "what next" message on the event page
+      navigate(`/events/${res.data.event._id}` + (isEdit ? '' : '?created=1'))
     } catch (err) {
-      const fe = fieldErrors(err)
-      setErrors(fe)
       setError(errorMessage(err))
-      const badStep = STEPS.findIndex((s) => s.fields.some((f) => fe[f]))
-      if (badStep >= 0) setStep(badStep)
-    } finally {
-      setSaving(false)
+      setErrors(fieldErrors(err))
     }
+    setSaving(false)
   }
 
   if (loading) return <PageLoader />
-  const last = step === STEPS.length - 1
+
+  const isLastStep = step === STEP_NAMES.length - 1
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="text-2xl font-semibold">{id ? 'Edit event details' : 'Create a new event'}</h1>
+      <h1 className="text-2xl font-semibold">{isEdit ? 'Edit event details' : 'Create a new event'}</h1>
 
-      {/* Step indicator */}
-      <ol className="grid grid-cols-4 gap-2">
-        {STEPS.map((s, i) => (
-          <li key={s.title}>
-            <button type="button" onClick={() => goTo(i)} className="w-full text-left">
-              <div className={`h-1.5 rounded-full ${i <= step ? 'bg-indigo-600' : 'bg-slate-200'}`} />
-              <p className={`mt-2 text-xs font-medium sm:text-sm ${i === step ? 'text-indigo-700' : 'text-slate-500'}`}>
-                <span className="hidden sm:inline">{i + 1}. </span>{s.title}
-              </p>
-            </button>
-          </li>
+      {/* Progress bar with step names */}
+      <div className="grid grid-cols-4 gap-2">
+        {STEP_NAMES.map((name, i) => (
+          <div key={name}>
+            <div className={`h-1.5 rounded-full ${i <= step ? 'bg-indigo-600' : 'bg-slate-200'}`} />
+            <p className={`mt-2 text-xs sm:text-sm ${i === step ? 'font-medium text-indigo-700' : 'text-slate-500'}`}>{name}</p>
+          </div>
         ))}
-      </ol>
+      </div>
 
       <Alert>{error}</Alert>
 
       <Card className="space-y-4">
+        {/* STEP 1: Basics */}
         {step === 0 && (
           <>
             <Field label="Event name" required error={errors.name}>
-              <Input value={form.name} onChange={set('name')} placeholder="TechFest 2027" autoFocus />
+              <Input value={form.name} onChange={(e) => updateField('name', e.target.value)} placeholder="TechFest 2027" />
             </Field>
             <Field label="Category">
-              <Select value={form.category} onChange={set('category')}>
+              <Select value={form.category} onChange={(e) => updateField('category', e.target.value)}>
                 {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
               </Select>
             </Field>
-            <Field label="Short description" hint="Shown on event cards and in the About section by default.">
-              <Textarea value={form.description} onChange={set('description')} />
+            <Field label="Description">
+              <Textarea value={form.description} onChange={(e) => updateField('description', e.target.value)} />
             </Field>
           </>
         )}
 
+        {/* STEP 2: Date & place */}
         {step === 1 && (
           <>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Date" required error={errors.date}>
-                <Input type="date" value={form.date} onChange={set('date')} />
+                <Input type="date" value={form.date} onChange={(e) => updateField('date', e.target.value)} />
               </Field>
               <Field label="Start time" required error={errors.startTime}>
-                <Input type="time" value={form.startTime} onChange={set('startTime')} />
+                <Input type="time" value={form.startTime} onChange={(e) => updateField('startTime', e.target.value)} />
               </Field>
               <Field label="End time" required error={errors.endTime}>
-                <Input type="time" value={form.endTime} onChange={set('endTime')} />
+                <Input type="time" value={form.endTime} onChange={(e) => updateField('endTime', e.target.value)} />
               </Field>
             </div>
             <Field label="Event type">
-              <div className="flex gap-3">
-                {['offline', 'online'].map((m) => (
-                  <label key={m} className={`flex-1 cursor-pointer rounded-lg border px-4 py-3 text-sm capitalize ${form.mode === m ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-slate-300'}`}>
-                    <input type="radio" className="sr-only" checked={form.mode === m} onChange={() => setForm({ ...form, mode: m })} />
-                    {m === 'offline' ? 'In person' : 'Online'}
-                  </label>
-                ))}
-              </div>
+              <Select value={form.mode} onChange={(e) => updateField('mode', e.target.value)}>
+                <option value="offline">In person (offline)</option>
+                <option value="online">Online</option>
+              </Select>
             </Field>
-            <Field label={form.mode === 'online' ? 'Meeting link / platform' : 'Venue / address'} required={form.mode === 'offline'} error={errors.venue}>
-              <Input value={form.venue} onChange={set('venue')} placeholder={form.mode === 'online' ? 'Google Meet link (shared after registration)' : 'Main Auditorium, ABC College, Pune'} />
+            <Field label={form.mode === 'online' ? 'Meeting link' : 'Venue / address'} required={form.mode === 'offline'} error={errors.venue}>
+              <Input value={form.venue} onChange={(e) => updateField('venue', e.target.value)} />
             </Field>
           </>
         )}
 
+        {/* STEP 3: Organizer & contact */}
         {step === 2 && (
           <>
-            <Field label="Organizer name" hint="Defaults to your organization name.">
-              <Input value={form.organizerName} onChange={set('organizerName')} />
+            <Field label="Organizer name" hint="Leave empty to use your organization name">
+              <Input value={form.organizerName} onChange={(e) => updateField('organizerName', e.target.value)} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Contact email" error={errors.contactEmail} hint="Defaults to your account email.">
-                <Input type="email" value={form.contactEmail} onChange={set('contactEmail')} />
+              <Field label="Contact email" error={errors.contactEmail}>
+                <Input type="email" value={form.contactEmail} onChange={(e) => updateField('contactEmail', e.target.value)} />
               </Field>
               <Field label="Contact phone" error={errors.contactPhone}>
-                <Input type="tel" value={form.contactPhone} onChange={set('contactPhone')} />
+                <Input type="tel" value={form.contactPhone} onChange={(e) => updateField('contactPhone', e.target.value)} />
               </Field>
             </div>
           </>
         )}
 
+        {/* STEP 4: Media */}
         {step === 3 && (
           <>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="sm:col-span-2">
-                <Field label="Banner" hint="Wide image, about 1600x800." />
-                <ImagePicker value={form.banner} onChange={setValue('banner')} label="Upload banner" />
+                <p className="mb-1 text-sm font-medium">Banner</p>
+                <ImagePicker value={form.banner} onChange={(url) => updateField('banner', url)} label="Upload banner" />
               </div>
               <div>
-                <Field label="Event logo" />
-                <ImagePicker value={form.logo} onChange={setValue('logo')} label="Upload logo" aspect="aspect-square" />
+                <p className="mb-1 text-sm font-medium">Event logo</p>
+                <ImagePicker value={form.logo} onChange={(url) => updateField('logo', url)} label="Upload logo" square />
               </div>
             </div>
+
             <div>
-              <Field label="More images (gallery)" />
+              <p className="mb-1 text-sm font-medium">More images</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {form.images.map((url, i) => (
-                  <ImagePicker key={url + i} value={url} onChange={() => setValue('images')(form.images.filter((_, j) => j !== i))} aspect="aspect-square" />
+                {form.images.map((url, index) => (
+                  <ImagePicker
+                    key={url}
+                    value={url}
+                    square
+                    onChange={() => updateField('images', form.images.filter((_, i) => i !== index))}
+                  />
                 ))}
-                {form.images.length < 8 && (
-                  <ImagePicker value="" onChange={(url) => url && setValue('images')([...form.images, url])} label="+ Add" aspect="aspect-square" />
-                )}
+                <ImagePicker value="" square label="+ Add" onChange={(url) => updateField('images', [...form.images, url])} />
               </div>
             </div>
+
             <Field label="Promo video link (YouTube)">
-              <Input value={form.videoUrl} onChange={set('videoUrl')} placeholder="https://youtube.com/watch?v=..." />
+              <Input value={form.videoUrl} onChange={(e) => updateField('videoUrl', e.target.value)} />
             </Field>
           </>
         )}
       </Card>
 
+      {/* Buttons */}
       <div className="flex justify-between">
-        <Button variant="secondary" onClick={() => (step ? setStep(step - 1) : navigate(-1))}>
-          {step ? 'Back' : 'Cancel'}
-        </Button>
-        <div className="flex gap-2">
-          {id && !last && <Button variant="secondary" onClick={save} loading={saving}>Save</Button>}
-          {last ? (
-            <Button onClick={save} loading={saving}>{id ? 'Save changes' : 'Create event'}</Button>
-          ) : (
-            <Button onClick={() => goTo(step + 1)}>Next</Button>
-          )}
-        </div>
+        {step > 0 ? (
+          <Button variant="secondary" onClick={() => setStep(step - 1)}>Back</Button>
+        ) : (
+          <Button variant="secondary" onClick={() => navigate(-1)}>Cancel</Button>
+        )}
+
+        {isLastStep ? (
+          <Button onClick={save} loading={saving}>{isEdit ? 'Save changes' : 'Create event'}</Button>
+        ) : (
+          <Button onClick={nextStep}>Next</Button>
+        )}
       </div>
     </div>
   )

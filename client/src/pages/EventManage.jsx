@@ -16,7 +16,9 @@ export default function EventManage() {
 
   const load = () =>
     api.get(`/events/${id}`).then((r) => setData(r.data)).catch((e) => setError(errorMessage(e)))
-  useEffect(() => { load() }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    load()
+  }, [id])
 
   async function act(action, confirmText) {
     if (confirmText && !window.confirm(confirmText)) return
@@ -37,7 +39,7 @@ export default function EventManage() {
   }
 
   if (!data) return error ? <Alert>{error}</Alert> : <PageLoader />
-  const { event, tickets, state } = data
+  const { event, tickets } = data
   const publicUrl = `${window.location.origin}/event/${event.slug}`
   const cancelled = event.status === 'cancelled'
 
@@ -106,8 +108,7 @@ export default function EventManage() {
             <p className="font-semibold">Registrations</p>
             <p className="text-sm text-slate-500">
               {event.registrationCount} registered
-              {state.seatsLeft !== null && ` · ${state.seatsLeft} seats left`}
-              {' · '}{state.open ? <span className="text-green-600">Open</span> : <span className="text-amber-600">{state.reason}</span>}
+              {event.registrationsClosed && ' · Registrations closed'}
             </p>
           </div>
           <Button to={`/events/${id}/participants`}>View participants</Button>

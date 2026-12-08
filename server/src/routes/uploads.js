@@ -1,12 +1,14 @@
-const router = require('express').Router();
-const { requireOrg } = require('../middleware/auth');
-const { upload, fileUrl } = require('../middleware/upload');
+const express = require('express');
+const { protect } = require('../middleware/auth');
+const { upload, getFileUrl } = require('../middleware/upload');
 
-// POST /api/uploads  (field "image") -> { url }
-// Used by the event wizard and landing page builder for banners/images.
-router.post('/', requireOrg, upload.single('image'), (req, res) => {
+const router = express.Router();
+
+// POST /api/uploads  (form field name: "image")  -> { url }
+// Used for event banners, logos and landing page images.
+router.post('/', protect, upload.single('image'), (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'No image uploaded' });
-  res.status(201).json({ url: fileUrl(req.file) });
+  res.status(201).json({ url: getFileUrl(req.file) });
 });
 
 module.exports = router;
