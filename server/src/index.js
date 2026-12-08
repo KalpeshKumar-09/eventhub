@@ -14,9 +14,12 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads'))); // serv
 // Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/events/:id/tickets', require('./routes/tickets'));
+app.use('/api/events/:id/registrations', require('./routes/registrations'));
 app.use('/api/events', require('./routes/events'));
 app.use('/api/uploads', require('./routes/uploads'));
 app.use('/api/dashboard', require('./routes/dashboard'));
+app.use('/api/public', require('./routes/public'));
+app.use('/api/admin', require('./routes/admin'));
 
 // Error handler: any error thrown in a route comes here.
 app.use((err, req, res, next) => {

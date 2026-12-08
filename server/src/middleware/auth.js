@@ -19,6 +19,9 @@ async function protect(req, res, next) {
 
   try {
     const data = jwt.verify(token, process.env.JWT_SECRET);
+    if (data.role === 'admin') {
+      return res.status(403).json({ message: 'Admins cannot use organizer pages' });
+    }
     const org = await Organization.findById(data.id);
 
     if (!org) {
