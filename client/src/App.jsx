@@ -8,6 +8,10 @@ import Dashboard from './pages/Dashboard'
 import Events from './pages/Events'
 import EventForm from './pages/EventForm'
 import EventManage from './pages/EventManage'
+import LandingBuilder from './pages/LandingBuilder'
+import FormBuilder from './pages/FormBuilder'
+import Tickets from './pages/Tickets'
+import Preview from './pages/Preview'
 import NotFound from './pages/NotFound'
 
 export default function App() {
@@ -26,7 +30,13 @@ export default function App() {
             <Route path="/events/new" element={<EventForm />} />
             <Route path="/events/:id" element={<EventManage />} />
             <Route path="/events/:id/edit" element={<EventForm />} />
+            <Route path="/events/:id/landing" element={<LandingBuilder />} />
+            <Route path="/events/:id/form" element={<FormBuilder />} />
+            <Route path="/events/:id/tickets" element={<Tickets />} />
           </Route>
+
+          {/* Full-page preview (login required, no app header) */}
+          <Route path="/events/:id/preview" element={<Preview />} />
 
           <Route path="*" element={<NotFound />} />
         </Routes>
