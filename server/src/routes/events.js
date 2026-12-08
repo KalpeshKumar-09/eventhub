@@ -3,6 +3,7 @@ const Event = require('../models/Event');
 const TicketCategory = require('../models/TicketCategory');
 const Registration = require('../models/Registration');
 const { protect } = require('../middleware/auth');
+const findMyEvent = require('../utils/findMyEvent');
 const { getUniqueSlug } = require('../utils/slug');
 const { defaultSections, defaultFormFields } = require('../utils/defaults');
 const { isEmail, isPhone, isEmpty } = require('../utils/validate');
@@ -12,11 +13,6 @@ const router = express.Router();
 // Every route in this file needs a logged-in organization.
 router.use(protect);
 
-// Find an event ONLY if it belongs to the logged-in organization.
-// This is how one organization is blocked from another one's events.
-async function findMyEvent(req) {
-  return Event.findOne({ _id: req.params.id, organization: req.org._id });
-}
 
 // Check the "event details" form. Returns an object of errors.
 function checkEventDetails(body) {
@@ -106,6 +102,80 @@ router.put('/:id', async (req, res) => {
   }
 
   Object.assign(event, pickEventDetails(req.body));
+  await event.save();
+  res.json({ event });
+});
+
+// PUT /api/events/:id/landing  -> save the landing page builder
+router.put('/:id/landing', async (req, res) => {
+  const event = await findMyEvent(req);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+
+  const { template, heading, subheading, highlights, theme, sections } = req.body;
+
+  if (!Array.isArray(sections)) {
+    return res.status(400).json({ message: 'Sections must be a list' });
+  }
+  const colorPattern = /^#[0-9a-fA-F]{6}$/;
+  if (theme && [theme.primary, theme.background, theme.text].some((c) => c && !colorPattern.test(c))) {
+    return res.status(400).json({ message: 'Colors must look like #4f46e5' });
+  }
+
+  event.landing = { template, heading, subheading, highlights, theme, sections };
+  await event.save(); // the Event schema checks section types and template names
+  res.json({ event });
+});
+
+// PUT /api/events/:id/form  -> save the registration form builder
+router.put('/:id/form', async (req, res) => {
+  const event = await findMyEvent(req);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+
+  const fields = req.body.formFields;
+  if (!Array.isArray(fields)) {
+    return res.status(400).json({ message: 'Form fields must be a list' });
+  }
+
+  const keys = fields.map((f) => f.key);
+  if (!keys.includes('name') || !keys.includes('email')) {
+    return res.status(400).json({ message: 'Name and Email fields cannot be removed' });
+  }
+  for (const field of fields) {
+    if (!field.label || !field.label.trim()) {
+      return res.status(400).json({ message: 'Every field needs a label' });
+    }
+    const needsOptions = ['select', 'radio', 'checkbox'].includes(field.type);
+    if (needsOptions && (!field.options || field.options.length === 0)) {
+      return res.status(400).json({ message: `"${field.label}" needs at least one option` });
+    }
+    // name and email are always required (we need them for the confirmation email)
+    if (field.key === 'name' || field.key === 'email') field.required = true;
+  }
+
+  event.formFields = fields;
+  await event.save();
+  res.json({ event });
+});
+
+// PUT /api/events/:id/settings  -> registration limit and dates
+router.put('/:id/settings', async (req, res) => {
+  const event = await findMyEvent(req);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+
+  const { maxRegistrations, registrationStart, registrationEnd } = req.body;
+  const max = Number(maxRegistrations) || 0; // 0 means "no limit"
+
+  if (max < 0) return res.status(400).json({ message: 'Limit cannot be negative' });
+  if (max > 0 && max < event.registrationCount) {
+    return res.status(400).json({ message: `Limit cannot be less than current registrations (${event.registrationCount})` });
+  }
+  if (registrationStart && registrationEnd && new Date(registrationEnd) <= new Date(registrationStart)) {
+    return res.status(400).json({ message: 'Registration end must be after start' });
+  }
+
+  event.maxRegistrations = max;
+  event.registrationStart = registrationStart || null;
+  event.registrationEnd = registrationEnd || null;
   await event.save();
   res.json({ event });
 });
