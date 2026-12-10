@@ -7,6 +7,14 @@ function youtubeEmbed(url) {
   return match ? `https://www.youtube.com/embed/${match[1]}` : null
 }
 
+// Does a section have anything to show? (empty sections are hidden)
+function hasContent(section) {
+  const data = section.data || {}
+  if (data.items) return data.items.length > 0
+  if (data.images) return data.images.length > 0
+  return Boolean(data.text || data.email || data.phone || data.mapUrl)
+}
+
 // Draws the full public event page from `event.landing`.
 // Used by: builder live preview, full preview, and the public page.
 // `registration` = what to show in the "Register" area (the form, or a placeholder).
@@ -14,7 +22,8 @@ export default function EventPage({ event, registration }) {
   const landing = event.landing || {}
   const theme = { primary: '#4f46e5', background: '#ffffff', text: '#111827', font: 'Inter', ...landing.theme }
   const isModern = landing.template === 'modern'
-  const visibleSections = (landing.sections || []).filter((s) => s.visible !== false)
+  // Show only sections that are switched on AND have some content
+  const visibleSections = (landing.sections || []).filter((s) => s.visible !== false && hasContent(s))
   const video = youtubeEmbed(event.videoUrl)
 
   const dateLine = `${formatDate(event.date)} · ${formatTime(event.startTime)} – ${formatTime(event.endTime)}`

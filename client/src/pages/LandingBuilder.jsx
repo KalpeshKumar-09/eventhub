@@ -182,7 +182,7 @@ export default function LandingBuilder() {
 
           <Card className="space-y-3">
             <h2 className="font-semibold">Sections</h2>
-            <p className="text-xs text-slate-500">Drag to reorder, or use the arrows. Click a section to edit it.</p>
+            <p className="text-xs text-slate-500">Drag to reorder, or use the arrows. Click a section to edit it. Empty sections are hidden on the page.</p>
 
             {sections.map((section, index) => (
               <div

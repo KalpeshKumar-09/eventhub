@@ -5,7 +5,8 @@ const api = axios.create({ baseURL: (import.meta.env.VITE_API_URL || '') + '/api
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  // Don't overwrite a token that was set on purpose (the admin panel sends its own)
+  if (token && !config.headers.Authorization) config.headers.Authorization = `Bearer ${token}`
   return config
 })
 

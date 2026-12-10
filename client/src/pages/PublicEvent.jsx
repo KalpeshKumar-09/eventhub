@@ -51,7 +51,6 @@ export default function PublicEvent() {
     registration = (
       <div className="rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm sm:p-6">
         <p className="mb-4 text-center text-sm text-slate-500">{status.seatsLeft} seats remaining</p>
-        <div className="mb-4"><Alert>{error}</Alert></div>
         <DynamicForm
           fields={event.formFields}
           color={color}
@@ -80,6 +79,8 @@ export default function PublicEvent() {
                   </label>
                 ))}
               </div>
+              {/* Error shown right above the button so the visitor sees it */}
+              {error && <div className="mt-4"><Alert>{error}</Alert></div>}
             </div>
           }
         />
