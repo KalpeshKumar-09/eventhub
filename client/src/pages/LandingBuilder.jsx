@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import api, { errorMessage } from '../lib/api'
 import EventPage from '../components/landing/EventPage'
 import SectionEditor from '../components/landing/SectionEditor'
+import ImagePicker from '../components/ImagePicker'
 import { Alert, Button, Card, Field, Input, PageLoader, Select } from '../components/ui'
 
 // Section types the organizer can add, with their default title.
@@ -88,7 +89,7 @@ export default function LandingBuilder() {
     setSaving(true)
     setError('')
     try {
-      await api.put(`/events/${id}/landing`, landing)
+      await api.put(`/events/${id}/landing`, { ...landing, banner: event.banner, logo: event.logo })
       setMessage('Saved!')
       return true
     } catch (err) {
@@ -175,9 +176,17 @@ export default function LandingBuilder() {
                 onChange={(e) => updateLanding('highlights', e.target.value.split('\n'))}
               />
             </Field>
-            <p className="text-xs text-slate-500">
-              Banner and logo come from <Link to={`/events/${id}/edit`} className="text-indigo-600">event details</Link>.
-            </p>
+            {/* Banner and logo upload */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2">
+                <p className="mb-1 text-sm font-medium text-slate-700">Banner</p>
+                <ImagePicker value={event.banner} onChange={(url) => { setEvent({ ...event, banner: url }); setMessage('') }} label="Upload banner" />
+              </div>
+              <div>
+                <p className="mb-1 text-sm font-medium text-slate-700">Logo</p>
+                <ImagePicker square value={event.logo} onChange={(url) => { setEvent({ ...event, logo: url }); setMessage('') }} label="Logo" />
+              </div>
+            </div>
           </Card>
 
           <Card className="space-y-3">

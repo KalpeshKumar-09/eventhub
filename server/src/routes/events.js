@@ -122,6 +122,9 @@ router.put('/:id/landing', async (req, res) => {
   }
 
   event.landing = { template, heading, subheading, highlights, theme, sections };
+  // Banner and logo can also be changed from the builder
+  if (req.body.banner !== undefined) event.banner = req.body.banner;
+  if (req.body.logo !== undefined) event.logo = req.body.logo;
   await event.save(); // the Event schema checks section types and template names
   res.json({ event });
 });
