@@ -48,14 +48,14 @@ router.get('/overview', async (req, res) => {
 
 // PATCH /api/admin/organizations/:id  { isActive }  -> activate / deactivate
 router.patch('/organizations/:id', async (req, res) => {
-  const org = await Organization.findByIdAndUpdate(req.params.id, { isActive: !!req.body.isActive }, { new: true });
+  const org = await Organization.findByIdAndUpdate(req.params.id, { isActive: !!req.body.isActive }, { returnDocument: 'after' });
   if (!org) return res.status(404).json({ message: 'Organization not found' });
   res.json({ org });
 });
 
 // PATCH /api/admin/events/:id  { takenDown }  -> take down / restore an event
 router.patch('/events/:id', async (req, res) => {
-  const event = await Event.findByIdAndUpdate(req.params.id, { takenDown: !!req.body.takenDown }, { new: true });
+  const event = await Event.findByIdAndUpdate(req.params.id, { takenDown: !!req.body.takenDown }, { returnDocument: 'after' });
   if (!event) return res.status(404).json({ message: 'Event not found' });
   res.json({ event });
 });

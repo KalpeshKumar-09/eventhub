@@ -66,7 +66,7 @@ router.post('/events/:slug/register', async (req, res) => {
   const ticket = await TicketCategory.findOneAndUpdate(
     { _id: ticketId, event: event._id, $expr: { $lt: ['$sold', '$quantity'] } },
     { $inc: { sold: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!ticket) return res.status(400).json({ message: 'Sorry, this ticket is sold out' });
 
