@@ -88,11 +88,19 @@ export function StatusBadge({ event }) {
   return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${badgeColors[key]}`}>{label}</span>
 }
 
-export function Stat({ label, value }) {
+export function Stat({ label, value, icon, color = 'indigo' }) {
+  const colors = {
+    indigo: 'bg-indigo-50 text-indigo-600',
+    green: 'bg-green-50 text-green-600',
+    amber: 'bg-amber-50 text-amber-600',
+  }
   return (
-    <Card>
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className="mt-1 text-3xl font-semibold">{value}</p>
+    <Card className="flex items-center gap-4">
+      {icon && <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl text-2xl ${colors[color]}`}>{icon}</div>}
+      <div>
+        <p className="text-sm text-slate-500">{label}</p>
+        <p className="text-3xl font-semibold">{value}</p>
+      </div>
     </Card>
   )
 }

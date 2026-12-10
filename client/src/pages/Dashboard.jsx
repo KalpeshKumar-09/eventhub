@@ -46,9 +46,9 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Total events" value={data.stats.totalEvents} />
-        <Stat label="Active events" value={data.stats.activeEvents} />
-        <Stat label="Total registrations" value={data.stats.totalRegistrations} />
+        <Stat label="Total events" value={data.stats.totalEvents} icon="📅" />
+        <Stat label="Active events" value={data.stats.activeEvents} icon="🟢" color="green" />
+        <Stat label="Total registrations" value={data.stats.totalRegistrations} icon="👥" color="amber" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

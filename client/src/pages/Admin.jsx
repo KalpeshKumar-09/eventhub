@@ -89,9 +89,9 @@ export default function Admin() {
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-8">
         <div className="grid gap-4 sm:grid-cols-3">
-          <Stat label="Organizations" value={data.stats.organizations} />
-          <Stat label="Events" value={data.stats.events} />
-          <Stat label="Total registrations" value={data.stats.registrations} />
+          <Stat label="Organizations" value={data.stats.organizations} icon="🏢" />
+          <Stat label="Events" value={data.stats.events} icon="📅" color="green" />
+          <Stat label="Total registrations" value={data.stats.registrations} icon="👥" color="amber" />
         </div>
 
         <div className="flex gap-2">

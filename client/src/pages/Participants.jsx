@@ -120,9 +120,9 @@ export default function Participants() {
 
       {/* Stats */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Total registrations" value={stats.total} />
-        <Stat label="Seats remaining" value={stats.seatsRemaining} />
-        <Stat label="Ticket categories" value={stats.perTicket.length} />
+        <Stat label="Total registrations" value={stats.total} icon="👥" />
+        <Stat label="Seats remaining" value={stats.seatsRemaining} icon="💺" color="green" />
+        <Stat label="Ticket categories" value={stats.perTicket.length} icon="🎟️" color="amber" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

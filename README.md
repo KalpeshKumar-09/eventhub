@@ -1,78 +1,50 @@
-# EventHub – Event Management & Registration Platform
+# EventHub
 
-Organizations sign up, create events, design a public landing page without code, build a custom registration form, set free ticket categories, publish a public link, and manage participants from a dashboard. A platform admin can moderate organizations and events.
+This is my submission for the Addon Shareware full-stack assignment. EventHub is a small event registration platform. An organization signs up, creates an event, builds its landing page and registration form without writing code, adds free ticket types, and shares a public link. People register through that link, get a confirmation email with a QR ticket, and the organizer sees everyone on a dashboard. There's also a basic admin panel for moderating the platform.
 
-## Tech stack and why
+## Why I picked this stack
 
-| Part | Choice | Why |
-|---|---|---|
-| Frontend | React 19 + Vite 6, React Router, Tailwind CSS 4 | Component-based UI with fast dev server; Tailwind makes responsive layouts quick without a heavy UI kit |
-| Backend | Node.js + Express 5 | Same language on both sides; Express 5 forwards async errors to the error handler automatically |
-| Database | MongoDB (Atlas) + Mongoose | Each event has a **different** form and landing page. Storing form fields and page sections as nested documents fits MongoDB naturally, with no extra tables or JSON columns |
-| Auth | JWT + bcrypt | Stateless login token; passwords stored only as bcrypt hashes |
-| File storage | Local disk via Multer (`server/uploads`) | Simplest option, no account needed |
-| Email | Nodemailer (Gmail SMTP / Mailtrap) | Works with any SMTP provider; if SMTP is not configured the email is logged to the console |
-| QR codes | `qrcode` (browser) | Pure JavaScript, generates the ticket QR image on the client |
+I went with MERN because I already know JavaScript well, so I could use one language for the whole project.
 
-## Project structure
+- **React 19 + Vite 6 + Tailwind 4.** Vite is fast to start and rebuild, and with Tailwind I could make the pages responsive without pulling in a big UI library.
+- **Express 5.** It's small and easy to follow. Version 5 also sends errors from async routes to the error handler, so I didn't need try/catch in every route.
+- **MongoDB (Atlas) + Mongoose.** This was the main decision. Every event has its own form fields and its own landing page sections, so storing them as nested arrays inside the event document is much simpler than spreading them across a bunch of SQL tables. I looked at Prisma but stayed with Mongoose because I know it better.
+- **JWT + bcrypt** for login. Nodemailer handles email (I tested with a Mailtrap sandbox), multer handles image uploads, and the `qrcode` package draws the ticket QR in the browser.
 
-```
-server/
-  src/
-    index.js            app setup, routes, error handler
-    db.js               MongoDB connection
-    models/             Organization, Event, TicketCategory, Registration
-    middleware/         auth (JWT), upload (Multer)
-    routes/             auth, events, tickets, registrations, public, dashboard, uploads, admin
-    utils/              validation, slug, defaults, registration status, email
-    seed.js             demo data
-  tests/api.test.js     end-to-end API tests (node:test)
-client/
-  src/
-    pages/              one file per screen
-    components/         UI kit, layout, ImagePicker, DynamicForm
-    components/landing/ EventPage renderer, section components, section editors
-    lib/                api client, formatting, answer validation
-```
+## Running it locally
 
-## Run locally
-
-Requirements: Node.js 20+ and a MongoDB database (free MongoDB Atlas cluster, or local MongoDB).
+You need Node 20+ and a MongoDB database. A free Atlas cluster works fine; just remember to add your IP under Network Access.
 
 ```bash
-# 1. Backend
+# backend
 cd server
 npm install
-cp .env.example .env        # then set MONGO_URI and JWT_SECRET
-npm run seed                # optional: demo org, event and registrations
-npm run dev                 # http://localhost:5000
+cp .env.example .env     # fill in MONGO_URI, JWT_SECRET, and optionally the SMTP values
+npm run seed             # optional: creates a demo org, event and a few registrations
+npm run dev              # runs on http://localhost:5000
 
-# 2. Frontend (new terminal)
+# frontend (second terminal)
 cd client
 npm install
-npm run dev                 # http://localhost:5173  (proxies /api to :5000)
-
-# 3. Tests (server must be running)
-cd server
-npm test
+npm run dev              # runs on http://localhost:5173 and proxies /api to the backend
 ```
 
-**Atlas note:** in Atlas → Network Access, allow your IP (or `0.0.0.0/0` for deployment), and use a URL like
-`mongodb+srv://USER:PASS@cluster0.xxxxx.mongodb.net/eventhub`.
+To run the API tests, keep the server running and run `npm test` inside `server/`. There are 23 of them, covering validation, one org trying to reach another org's data, seat limits, and the admin routes.
 
-### Environment variables
-See [server/.env.example](server/.env.example) and [client/.env.example](client/.env.example). `.env` files are git-ignored.
+**Email:** if the SMTP values in `.env` are empty, the app just prints the email to the server console so nothing breaks. For the demo I used Mailtrap's sandbox (host `sandbox.smtp.mailtrap.io`, port 587), so every confirmation email lands in the Mailtrap inbox and nothing goes to real people.
 
-## Test credentials
+> A small note from my setup: my project folder has an `&` in its path, and that broke npm's `.bin` shortcuts on Windows. That's why the npm scripts call `node node_modules/...` directly. It works the same on any machine.
 
-| Role | URL | Email | Password |
+## Logins for testing
+
+| Who | Where | Email | Password |
 |---|---|---|---|
-| Organization (after `npm run seed`) | `/login` | demo@eventhub.com | Demo@1234 |
-| Platform admin | `/admin` | admin@eventhub.com | Admin@123 (set in `.env`) |
+| Demo organization (after `npm run seed`) | `/login` | demo@eventhub.com | Demo@1234 |
+| Platform admin | `/admin` | whatever you set as `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env` (the example file uses admin@eventhub.com / Admin@123) | |
 
-Demo public page: `/event/techfest-2027`
+The seeded public event is at `/event/techfest-2027`.
 
-## Database schema
+## Database design
 
 ```mermaid
 erDiagram
@@ -134,58 +106,58 @@ erDiagram
   }
 ```
 
-Design notes:
-- **Landing page and form are embedded in the event** because they are always read together with it and belong to only that event.
-- **Ticket categories are a separate collection** so seats can be booked with one atomic update: `findOneAndUpdate({ sold < quantity }, { $inc: { sold: 1 } })`. Two people can never take the last seat.
-- **Registrations are a separate collection** because they grow without limit. `name`, `email` and `phone` are copied out of `answers` so they can be searched and indexed; every other answer is stored in `answers`.
-- `organization` is stored on registrations too, so the dashboard counts can be done without joins.
+Some reasoning behind the schema:
+
+- **The landing page and form fields live inside the event document.** They belong to exactly one event and are always loaded with it, so a separate collection didn't make sense.
+- **Ticket categories have their own collection** because of seat booking. I book a seat with one atomic update (`sold < quantity` → `$inc sold by 1`), so two people can't both get the last seat.
+- **Registrations have their own collection** because there can be a lot of them. I copy name, email and phone out of the answers so they're easy to search; everything else goes in `answers`.
+- Each registration also stores `organization`, so the dashboard can count registrations without joins.
 
 ## Security
-- Passwords hashed with bcrypt; the hash is never returned (removed in `toJSON`).
-- Every organizer route loads events with `findMyEvent(req)` = `{ _id, organization: req.org._id }`. Another organization's event returns **404**, enforced on the server.
-- Server-side validation for sign-up, events, form builder, tickets and every registration answer (the same rules also run in the browser).
-- Deactivated organizations cannot log in or use their token. Admin and organizer tokens are separate roles.
-- Image uploads: images only, max 5 MB, random file names.
-- Secrets only in `.env`; `.env.example` is committed.
 
-## Features
+- Passwords are stored as bcrypt hashes, and the hash is removed before any response goes out.
+- Every organizer route loads the event with both the event id and the logged-in org id (`findMyEvent`). If you try to open another org's event, you get a 404. This check happens on the server, not only in the UI.
+- All input is validated on the server, including every answer on the public registration form. The same rules run in the browser for faster feedback.
+- Deactivated orgs can't log in, and their existing tokens stop working too. Admin and organizer tokens are separate.
+- Uploads accept images only, up to 5 MB, saved under random file names.
+- Secrets stay in `.env`, which is git-ignored. Only `.env.example` is committed.
 
-### Completed (core)
-1. Organization sign-up (with logo), login, logout, server-side data isolation
-2. Dashboard: total / active events, total registrations, upcoming and past events, recent registrations, create-event button
-3. Step-by-step event wizard (basics → date & place → organizer → media), edit event
-4. Landing page builder: heading, subheading, highlights, colors, font, 8 section types, add / remove / hide / reorder, live preview and full-page preview
-5. Form builder: 9 field types, required toggle, options, preset fields, reorder; name and email are locked
-6. Ticket categories with seats, event-wide limit, registration open/close dates, remaining seats on the public page, auto-stop when full or ended
-7. Readable unique public URL `/event/:slug`, publish / unpublish / close / reopen registrations
-8. Registration: all answers saved, unique ID (`EVT-XXXXXXXX`), chosen ticket stored, confirmation page, confirmation email
-9. Event dashboard: totals, per-ticket bars, seats remaining, participant list, full details popup, search, ticket and date filters, CSV export, edit / cancel / delete event
+## What's done
 
-### Completed (bonus)
-- Admin panel: separate login, all orgs and events, platform registrations total, activate/deactivate orgs, take down / restore events
-- QR-code ticket page (print / download)
-- Drag-and-drop section ordering
-- Two templates (Classic, Modern)
-- Registrations-over-time chart
-- Custom validation rules (min/max length, number range)
-- Multiple event images (gallery) and promo video link
-- End-to-end API tests (23 tests)
+All the core requirements:
 
-### Skipped
-- File-upload field type in the registration form
-- Cloud file storage (local disk is used)
+1. Org sign-up (with logo), login and logout, with each org's data kept separate
+2. Dashboard with total and active events, total registrations, upcoming and past events, and recent registrations
+3. Event creation as a 4-step wizard, plus editing
+4. Landing page builder: banner and logo upload, heading, highlights, colors, font, 8 section types you can add, hide, remove and drag to reorder, and a live preview
+5. Form builder with 9 field types, required toggles, options and reordering (name and email are always included)
+6. Ticket categories with seat counts, an optional overall limit and registration open/close dates. Registrations stop automatically when the event is full or the window closes
+7. A readable public URL (`/event/your-event-name`), and you can publish, unpublish, close or reopen registrations
+8. Registration with a unique ID (`EVT-XXXXXXXX`), a confirmation page and a confirmation email
+9. A per-event dashboard with stats, seats left per ticket, a participant list with search and filters, a details popup and CSV export
 
-### Known issues / limitations
-- Uploaded images are stored on the server disk. On free hosts like Render the disk is reset on redeploy; Cloudinary/S3 would fix this.
-- The admin account comes from `.env` (single admin), not from the database.
-- Organizer login token is kept in `localStorage`.
+Bonus items I added:
 
-## Assumptions
-- All tickets are free; one registration = one seat.
-- One email can register only once per event.
-- Name and Email are always required (needed for the confirmation email); Phone is required by default but can be changed.
-- "Active events" = published and not yet past.
-- If max registrations is 0, only the ticket quantities limit registrations.
-- A cancelled event keeps its public page (showing "cancelled") but takes no registrations. Unpublished events are not public.
-- An event must have at least one ticket category before it can be published.
-- Event times are stored as entered (local time of the organizer).
+- An admin panel where you can see every org and event, deactivate orgs, and take events down or restore them
+- A QR code ticket page you can print or download
+- Two landing page templates, drag-and-drop sections, an image gallery and a video link
+- A registrations-over-time chart and custom validation rules (min/max length, number ranges)
+- API tests
+
+## What I skipped / known issues
+
+- I didn't build a file upload field for the registration form. I ran out of time and chose to polish the main flow instead.
+- Images are saved to the server's disk. That's fine locally, but free hosts like Render wipe the disk when you redeploy. Cloudinary or S3 would fix this.
+- There is only one admin, and its login comes from `.env`, not the database.
+- The login token is kept in `localStorage`. An httpOnly cookie would be safer.
+
+## Assumptions I made
+
+- All tickets are free, and one registration takes one seat.
+- An email address can register only once per event.
+- Name and email are always required, since the confirmation email needs them. Phone is required by default but the organizer can turn that off.
+- "Active events" means events that are published and haven't happened yet.
+- If max registrations is 0, only the ticket quantities limit sign-ups.
+- A cancelled event keeps its public page, which says it's cancelled, but stops taking registrations. Draft events aren't public at all.
+- An event needs at least one ticket category before it can be published.
+- Event times are saved exactly as the organizer types them, in their local time.
